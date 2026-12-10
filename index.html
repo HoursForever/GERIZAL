@@ -62,13 +62,26 @@
     const PDF_FILE = "GERIZAL Multimedia Project.pdf";
     const RENDER_WIDTH = 1200; // pixel width each page is drawn at; lower = faster, blurrier
 
+    const statusEl = document.getElementById("status");
+
+    if (typeof pdfjsLib === "undefined" || typeof St === "undefined") {
+      statusEl.textContent =
+        "A required script didn't load. Turn off any ad or script blocker for this site, then reload.";
+      throw new Error("Library missing");
+    }
+
     pdfjsLib.GlobalWorkerOptions.workerSrc =
       "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 
-    const statusEl = document.getElementById("status");
-
     async function renderPages() {
-      const pdf = await pdfjsLib.getDocument(encodeURI(PDF_FILE)).promise;
+      const task = pdfjsLib.getDocument({ url: encodeURI(PDF_FILE), disableRange: true, disableStream: true });
+      task.onProgress = ({ loaded, total }) => {
+        const mb = (loaded / 1048576).toFixed(1);
+        statusEl.textContent = total
+          ? `Downloading magazine… ${Math.min(100, Math.round(loaded / total * 100))}% (${mb} MB)`
+          : `Downloading magazine… ${mb} MB`;
+      };
+      const pdf = await task.promise;
       const images = [];
       let ratio = 1.414;
       for (let i = 1; i <= pdf.numPages; i++) {
