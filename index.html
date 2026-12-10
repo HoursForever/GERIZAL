@@ -1,1 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GERIZAL</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #e4e7ec; --fg: #1f2430; --muted: #5d6475;
+    --btn: #ffffff; --btn-border: #c7ccd6; --focus: #3b5bdb;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c2028; --fg: #e4e6eb; --muted: #9aa1b0;
+      --btn: #2a303b; --btn-border: #3d4452; --focus: #8ea6ff;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font-family: "Archivo", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column; align-items: center;
+  }
+  header { padding: 20px 16px 4px; text-align: center; }
+  h1 { margin: 0; font-size: clamp(1.4rem, 4vw, 2rem); font-weight: 800; letter-spacing: 0.12em; }
+  main { width: 100%; max-width: 1300px; flex: 1; display: flex; flex-direction: column;
+         align-items: center; justify-content: center; padding: 12px; }
+  #book { width: 100%; }
+  #status { color: var(--muted); text-align: center; margin: 40px 0; }
+  .bar { display: flex; gap: 12px; align-items: center; padding: 8px 16px 24px; }
+  .bar[hidden] { display: none; }
+  button {
+    background: var(--btn); color: var(--fg); border: 1px solid var(--btn-border);
+    border-radius: 8px; padding: 9px 18px; font: inherit; font-weight: 700; cursor: pointer;
+  }
+  button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  #count { min-width: 96px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+  <header><h1>GERIZAL</h1></header>
+  <main>
+    <p id="status">Loading magazine…</p>
+    <div id="book"></div>
+  </main>
+  <nav class="bar" id="bar" hidden>
+    <button id="prev" aria-label="Previous page">Previous</button>
+    <span id="count" aria-live="polite"></span>
+    <button id="next" aria-label="Next page">Next</button>
+  </nav>
 
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/page-flip@2.0.7/dist/js/page-flip.browser.js"></script>
+  <script>
+    // Name of the PDF in your repository (must match exactly).
+    const PDF_FILE = "GERIZAL Multimedia Project.pdf";
+    const RENDER_WIDTH = 1200; // pixel width each page is drawn at; lower = faster, blurrier
+
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+    const statusEl = document.getElementById("status");
+
+    async function renderPages() {
+      const pdf = await pdfjsLib.getDocument(encodeURI(PDF_FILE)).promise;
+      const images = [];
+      let ratio = 1.414;
+      for (let i = 1; i <= pdf.numPages; i++) {
+        statusEl.textContent = `Preparing page ${i} of ${pdf.numPages}…`;
+        const page = await pdf.getPage(i);
+        const base = page.getViewport({ scale: 1 });
+        if (i === 1) ratio = base.height / base.width;
+        const vp = page.getViewport({ scale: RENDER_WIDTH / base.width });
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(vp.width);
+        canvas.height = Math.round(vp.height);
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({ canvasContext: ctx, viewport: vp }).promise;
+        images.push(canvas.toDataURL("image/jpeg", 0.85));
+      }
+      return { images, ratio };
+    }
+
+    renderPages().then(({ images, ratio }) => {
+      statusEl.remove();
+      const maxH = Math.max(320, window.innerHeight - 170);
+      const book = new St.PageFlip(document.getElementById("book"), {
+        width: 550, height: Math.round(550 * ratio),
+        size: "stretch",
+        minWidth: 250, minHeight: Math.round(250 * ratio),
+        maxWidth: Math.round(maxH / ratio), maxHeight: maxH,
+        showCover: true,
+        maxShadowOpacity: 0.5,
+        mobileScrollSupport: false
+      });
+      book.loadFromImages(images);
+
+      const total = book.getPageCount();
+      const count = document.getElementById("count");
+      const update = (i) => { count.textContent = `${i + 1} / ${total}`; };
+      update(0);
+      book.on("flip", (e) => update(e.data));
+
+      document.getElementById("prev").onclick = () => book.flipPrev();
+      document.getElementById("next").onclick = () => book.flipNext();
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowLeft") book.flipPrev();
+        if (e.key === "ArrowRight") book.flipNext();
+      });
+      document.getElementById("bar").hidden = false;
+    }).catch((err) => {
+      statusEl.textContent =
+        `The magazine didn't load. Check that "${PDF_FILE}" is in the same folder as index.html. (${err.message})`;
+    });
+  </script>
+</body>
+</html>
