@@ -117,7 +117,7 @@
         if (i === 1) ratio = base.height / base.width;
         // Draw each page big enough to stay sharp in full screen on this device
         const dpr = window.devicePixelRatio || 1;
-        const target = Math.min(2400, Math.max(RENDER_WIDTH,
+        const target = Math.min(2000, Math.max(RENDER_WIDTH,
           Math.ceil(screen.height * dpr * base.width / base.height)));
         const vp = page.getViewport({ scale: target / base.width });
         const canvas = document.createElement("canvas");
@@ -127,7 +127,10 @@
         ctx.fillStyle = "#fff";
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         await page.render({ canvasContext: ctx, viewport: vp }).promise;
-        images.push(canvas.toDataURL("image/jpeg", 0.92));
+        // Blob URLs use far less memory than data URLs, so pages don't drop out
+        const blob = await new Promise((res) => canvas.toBlob(res, "image/jpeg", 0.9));
+        images.push(URL.createObjectURL(blob));
+        canvas.width = canvas.height = 0; // free the canvas right away
       }
       return { images, ratio };
     }
