@@ -69,8 +69,9 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/page-flip@2.0.7/dist/js/page-flip.browser.js"></script>
   <script>
-    // Name of the PDF in your repository (must match exactly).
-    const PDF_FILE = "GERIZAL Multimedia Project.pdf";
+    // The PDFs in your repository, in reading order (names must match exactly).
+    // Parts after the first that aren't uploaded are skipped, so 2 or 3 files both work.
+    const PDF_FILES = ["part1.pdf", "part2.pdf", "part3.pdf"];
     const RENDER_WIDTH = 1200; // pixel width each page is drawn at; lower = faster, blurrier
 
     const statusEl = document.getElementById("status");
@@ -85,19 +86,33 @@
       "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 
     async function renderPages() {
-      const task = pdfjsLib.getDocument({ url: encodeURI(PDF_FILE), disableRange: true, disableStream: true });
-      task.onProgress = ({ loaded, total }) => {
-        const mb = (loaded / 1048576).toFixed(1);
-        statusEl.textContent = total
-          ? `Downloading magazine… ${Math.min(100, Math.round(loaded / total * 100))}% (${mb} MB)`
-          : `Downloading magazine… ${mb} MB`;
-      };
-      const pdf = await task.promise;
+      // Download every part first, then draw all pages in order.
+      const docs = [];
+      for (let p = 0; p < PDF_FILES.length; p++) {
+        const part = `part ${p + 1} of ${PDF_FILES.length}`;
+        statusEl.textContent = `Downloading ${part}…`;
+        const task = pdfjsLib.getDocument({ url: encodeURI(PDF_FILES[p]), disableRange: true, disableStream: true });
+        task.onProgress = ({ loaded, total }) => {
+          const mb = (loaded / 1048576).toFixed(1);
+          statusEl.textContent = total
+            ? `Downloading ${part}… ${Math.min(100, Math.round(loaded / total * 100))}% (${mb} MB)`
+            : `Downloading ${part}… ${mb} MB`;
+        };
+        try {
+          docs.push(await task.promise);
+        } catch (err) {
+          if (p > 0 && err.name === "MissingPDFException") continue; // optional extra part not uploaded
+          throw new Error(`Couldn't open "${PDF_FILES[p]}". Check it's uploaded with exactly that name. (${err.message})`);
+        }
+      }
+      const totalPages = docs.reduce((n, d) => n + d.numPages, 0);
+      const pageList = docs.flatMap((d) => Array.from({ length: d.numPages }, (_, i) => [d, i + 1]));
       const images = [];
       let ratio = 1.414;
-      for (let i = 1; i <= pdf.numPages; i++) {
-        statusEl.textContent = `Preparing page ${i} of ${pdf.numPages}…`;
-        const page = await pdf.getPage(i);
+      for (let i = 1; i <= totalPages; i++) {
+        statusEl.textContent = `Preparing page ${i} of ${totalPages}…`;
+        const [doc, num] = pageList[i - 1];
+        const page = await doc.getPage(num);
         const base = page.getViewport({ scale: 1 });
         if (i === 1) ratio = base.height / base.width;
         // Draw each page big enough to stay sharp in full screen on this device
@@ -199,7 +214,7 @@
       document.getElementById("bar").hidden = false;
     }).catch((err) => {
       statusEl.textContent =
-        `The magazine didn't load. Check that "${PDF_FILE}" is in the same folder as index.html. (${err.message})`;
+        `The magazine didn't load. ${err.message}`;
     });
   </script>
 </body>
